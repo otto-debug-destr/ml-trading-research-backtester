@@ -1,0 +1,20 @@
+# Service SE_A démo (compte DÉMO MT5 uniquement). Installé dans /etc/systemd/system/se-a-demo.service.
+# Code de sortie 3 = compte non DÉMO : systemd NE relance PAS (RestartPreventExitStatus=3).
+# Code de sortie 4 = une autre instance tient le verrou se_a.lock : relance dans 30 s (Restart=always).
+[Unit]
+Description=SE_A demo MT5 (compte DEMO uniquement, taille 2 % au stop, mesure des couts)
+After=network-online.target docker.service time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/algo-demo/app
+ExecStart=/root/algo-demo/.venv/bin/python se_a.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=30
+RestartPreventExitStatus=3
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

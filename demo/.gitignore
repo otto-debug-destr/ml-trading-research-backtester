@@ -1,0 +1,6 @@
+etat.json
+etat.json.tmp
+.env
+__pycache__/
+se_a.lock
+etat.json.illisible-*

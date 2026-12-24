@@ -1,0 +1,298 @@
+{
+  "nom": "ml-intraday-cassure-meta",
+  "version": "1.5",
+  "date_gel": "2026-11-25",
+  "statut": "GELÉ v1.5 — figé après 4 révisions, validé le 25/11/2026 ; amendement v1.4 (décalages macro +1 jour ouvré) validé le 26/11/2026 ; v1.5 coûts figés le 26/11/2026 ; seuls changements prévus : commissions et spreads broker mesurés, écrits avant la porte 0 (nouvelle empreinte)",
+  "roadmap": "",
+
+  "donnees": {
+    "source_prix": "Dukascopy bougies 1 h bid ET ask, horodatage = ouverture de la bougie en UTC (ms)",
+    "dossier": "~/projets/algo-donnees/dukascopy/h1",
+    "marches": {
+      "EURUSD":    {"fichier": "eurusd-h1",        "classe": "change",  "devise_pnl": "USD", "debut": "2005-01-01"},
+      "USDJPY":    {"fichier": "usdjpy-h1",        "classe": "change",  "devise_pnl": "JPY", "debut": "2005-01-01"},
+      "AUDUSD":    {"fichier": "audusd-h1",        "classe": "change",  "devise_pnl": "USD", "debut": "2005-01-01"},
+      "Or":        {"fichier": "xauusd-h1",        "classe": "metaux",  "devise_pnl": "USD", "debut": "2005-01-01"},
+      "Argent":    {"fichier": "xagusd-h1",        "classe": "metaux",  "devise_pnl": "USD", "debut": "2005-01-01"},
+      "Brent":     {"fichier": "brentcmdusd-h1",   "classe": "energie", "devise_pnl": "USD", "debut": "2011-01-01"},
+      "SP500":     {"fichier": "usa500idxusd-h1",  "classe": "indices", "devise_pnl": "USD", "debut": "2012-01-01"},
+      "Nasdaq100": {"fichier": "usatechidxusd-h1", "classe": "indices", "devise_pnl": "USD", "debut": "2014-01-01"},
+      "DAX":       {"fichier": "deuidxeur-h1",     "classe": "indices", "devise_pnl": "EUR", "debut": "2013-09-30"},
+      "Nikkei":    {"fichier": "jpnidxjpy-h1",     "classe": "indices", "devise_pnl": "JPY", "debut": "2014-01-01"}
+    },
+    "conversion_usd": "TAILLE : risque converti au prix milieu EURUSD / USDJPY à l'ouverture de la bougie d'entrée ; P&L : converti au prix milieu de la bougie de sortie",
+    "panel": "non équilibré : chaque marché entre à sa première date disponible + 252 jours d'historique pour ses variables ; aucun remplissage avant",
+    "debut_trades": "2006-01-02 (252 jours d'historique requis pour les rangs)",
+    "fin_utilisable": "2026-04-30 (mai-oct. 2026 jamais utilisé)",
+    "marches_scelles_examen": {"GBPUSD": "change", "USDCAD": "change", "USDCHF": "change", "NZDUSD": "change", "AUS200": "indices", "FRA40": "indices", "GBR100": "indices"},
+    "marches_scelles_regle": "données 1 h téléchargées seulement le jour de l'examen final, avec la validation écrite ; jamais ouvertes avant"
+  },
+
+  "exposition_passee_des_donnees": {
+    "or": "or intraday étudié sur 2019-06 → 2026-04 (règles XAU v1-v3, protocole or 1.1, test des zones) : les résultats de l'or sont TOUJOURS affichés à part à partir de 2019-06",
+    "ml_journalier": "les 10 mêmes marchés ont servi au ML journalier 2012-2026 (mêmes familles de modèles, variables macro proches) : les zones B et C ne sont PAS des données vierges",
+    "consequence": "B et C servent de confirmation ; le seul vrai hors-échantillon propre est la zone D (marchés scellés + démo). Le verdict final le dit explicitement"
+  },
+
+  "sessions_heure_locale": {
+    "principe": "sessions ancrées sur l'heure locale de la place (heure d'été gérée), converties en heures UTC entières (les décalages sont des heures entières)",
+    "Asie":   {"place": "Tokyo",    "debut_local": "09:00", "fin_local": "16:00", "utc": "00:00-07:00 toute l'année (pas d'heure d'été au Japon)"},
+    "Europe": {"place": "Londres",  "debut_local": "08:00", "fin_local": "14:00", "utc": "08:00-14:00 en hiver, 07:00-13:00 en été ; aligné sur l'ouverture du DAX (09:00 Francfort)"},
+    "US":     {"place": "New York", "debut_local": "09:00", "fin_local": "16:00", "utc": "14:00-21:00 en hiver, 13:00-20:00 en été"},
+    "annonces": "CPI et NFP (08:30 New York) tombent toujours dans l'heure qui PRÉCÈDE la session US ; FOMC (14:00 New York) toujours dans la session US",
+    "swap": "le rollover est à 17:00 New York (21:00 UTC en été, 22:00 UTC en hiver) ; la session US finit à 16:00 New York, 1 h avant : aucune position ne traverse le rollover, pas de swap",
+    "session_valide": "la 1re bougie existe et au moins 4 bougies de la session ont plus haut > plus bas ; sinon la session est ignorée pour ce marché",
+    "jours": "lundi-vendredi ; la session Asie du lundi est ignorée (reprise du week-end), pour le trading ET pour le calcul de sigma",
+    "variable_saison": "indicateur heure d'été US (0/1) ; résultats publiés par saison"
+  },
+
+  "regle_primaire": {
+    "nom": "cassure de la 1re heure (opening range breakout)",
+    "zone": "plus haut et plus bas MILIEU ((bid+ask)/2) de la 1re bougie de la session",
+    "signal_achat": "une bougie suivante de la même session CLÔTURE (milieu) au-dessus du plus haut de la zone",
+    "signal_vente": "une bougie suivante de la même session CLÔTURE (milieu) au-dessous du plus bas de la zone",
+    "entree": "à l'ouverture de la bougie qui suit le signal : achat au prix ask, vente au prix bid",
+    "une_seule_entree": "le premier signal de la session seulement, par marché",
+    "pas_d_entree": "si le signal arrive sur la dernière bougie de la session",
+    "aucun_parametre_regle": true,
+    "univers_ml": "TOUJOURS les 10 marchés x 3 sessions, quel que soit le résultat de la porte 0 (aucune restriction à un sous-ensemble)"
+  },
+
+  "cible_triple_barriere": {
+    "sigma": "sqrt(moyenne exponentielle, demi-vie 20 sessions, des carrés des rendements LOG milieu ouverture 1re bougie → clôture dernière bougie, sessions PASSÉES du même marché et du même type de session, Asie du lundi exclue) ; au moins 40 sessions passées, sinon pas de trade",
+    "objectif": "+1.0 sigma depuis le prix d'entrée exécuté",
+    "stop": "-1.0 sigma depuis le prix d'entrée exécuté",
+    "sortie_temps": "ouverture de la 1re bougie qui commence à la fin de la session ; si elle manque : ouverture de la bougie suivante seulement si elle commence au plus tard à 15:00 New York (au moins 2 h avant le rollover de 17:00 New York, soit 21:00 UTC en été et 22:00 UTC en hiver), sinon clôture de la dernière bougie disponible de la session ; trade marqué",
+    "prix_barrieres": "achat : barrières testées sur le bid (plus haut / plus bas bid) ; vente : sur l'ask",
+    "bougie_d_entree": "les barrières sont testées dès la bougie d'entrée (de son ouverture à sa clôture)",
+    "meme_bougie": "si objectif et stop sont touchés dans la même bougie : on compte le STOP ; fréquence publiée",
+    "seuil_m1": "si plus de 10 % des trades dev sont ambigus, ré-étiquetage en M1 pour Or, EURUSD, USDJPY et marchés concernés signalés",
+    "ouverture_au_dela": "si une bougie ouvre au-delà du stop OU de l'objectif : sortie au prix d'ouverture (bid pour un achat, ask pour une vente)",
+    "spread_compte_une_fois": "P&L achat = prix de sortie bid - prix d'entrée ask ; vente = entrée bid - sortie ask ; aucun spread ajouté en plus",
+    "etiquette_meta": "1 si le P&L du trade, après spread ET commission (et glissement de stop), est > 0 ; sinon 0",
+    "parametres_fixes": "1.0 sigma objectif et stop : jamais réglés"
+  },
+
+  "couts": {
+    "figes": true,
+    "multiplicateur_spread": {"EURUSD": 1.0, "USDJPY": 1.0, "AUDUSD": 1.0, "Or": 1.0, "Argent": 1.0, "Brent": 1.0, "SP500": 1.0, "Nasdaq100": 1.0, "DAX": 1.094, "Nikkei": 2.453},
+    "gel_couts": "26/11/2026 : relevé broker de 22 h (25/11 21:45 → 26/11 19:27 UTC, 216 à 262 relevés par marché, 19 à 23 heures UTC couvertes) au lieu de 10 jours ouvrés ; pour compenser, rapport retenu = 75e centile des rapports horaires broker/Dukascopy (Dukascopy 01-04/2026) au lieu de la médiane ; commissions : hypothèses ci-dessous gardées sans vérification, couvertes par le test coûts x2",
+    "spread": "réel Dukascopy, payé à l'entrée et à la sortie (voir spread_compte_une_fois)",
+    "commission_par_cote": {
+      "change": "0,30 bp du notionnel (broker compte RAW ≈ 3 $/lot standard/côté) — hypothèse à vérifier sur la fiche des contrats broker avant la zone A",
+      "Or": "0,03 $/once/côté (mesuré sur le trade démo broker du 24/11/2026 : 1,68 $ pour 0,28 lot aller-retour = 1,68 / 56 oz ; le 0,035 cité en v1.0 était l'hypothèse de l'ancien backtest, pas la mesure)",
+      "Argent": "0,30 bp — hypothèse à vérifier",
+      "Brent_indices": "0 (CFD sans commission chez le broker) — hypothèse à vérifier ; si faux, la valeur réelle remplace celle-ci avant la zone A",
+      "regle": "les valeurs vérifiées sont écrites dans ce fichier AVANT la porte 0 (nouvelle empreinte) ; elles ne changent plus ensuite"
+    },
+    "glissement_stop": "sortie au stop : 0,5 spread supplémentaire ; si la bougie contient une annonce CPI/NFP/FOMC : 2 spreads supplémentaires",
+    "glissement_entree_sortie_temps": 0.0,
+    "spread_broker_par_classe": "AVANT la porte 0 : spreads broker relevés en lecture seule via le pont MT5 démo (symbol_info / ticks), toutes les heures pendant 10 jours ouvrés, pour un symbole par classe et chaque marché disponible ; rapport médian broker/Dukascopy aux mêmes heures, par marché",
+    "spread_du_verdict": "pour chaque marché : spread Dukascopy x max(1 ; rapport broker/Dukascopy mesuré) ; valeurs écrites dans ce fichier avant la porte 0 (nouvelle empreinte), puis figées",
+    "variante_info": "spread Dukascopy seul : affiché, jamais utilisé pour le verdict",
+    "test_couts_x2": "spread, commission et glissement x 2"
+  },
+
+  "variables": {
+    "regle": "toutes calculées avec des données dont la date de DISPONIBILITÉ est < heure d'entrée ; toute normalisation (écarts-types, rangs) calculée sur une fenêtre PASSÉE glissante, jamais sur l'échantillon entier",
+    "marche": [
+      "largeur de la zone 1re heure / sigma",
+      "heure du signal (rang de la bougie dans la session)",
+      "écart d'ouverture de session (ouverture session - clôture session précédente) / sigma",
+      "rendement 1 h, 4 h, session précédente, 1 jour, 5 jours, en sigma",
+      "volatilité réalisée 24 h et 5 jours, ratio 24h/5j",
+      "efficacité de la session précédente = |mouvement net| / somme des |mouvements horaires|",
+      "spread médian des 24 dernières heures en bps",
+      "distance au plus haut et au plus bas 20 jours, en sigma"
+    ],
+    "autres_marches": [
+      "rendement de la session précédente de l'Or (disponible depuis 2005)",
+      "VIX (rang 252 jours)",
+      "S&P 500 et Brent RETIRÉS (absents avant 2011-2012 : ils serviraient d'indicateur d'époque)"
+    ],
+    "calendrier": [
+      "type de session", "jour de la semaine", "fin de mois (2 derniers jours ouvrés)",
+      "classe d'actifs (change / métaux / énergie / indices) — PAS l'identifiant du marché (inconnu pour les marchés scellés)",
+      "sens du signal (achat/vente)", "indicateur heure d'été US"
+    ],
+    "contexte_economique": {
+      "evenements": {
+        "FOMC": "réunions PROGRAMMÉES seulement (fomc/fomc_programmees.csv), 14:00 New York ; réunions d'urgence exclues",
+        "CPI": "news/cpi_dates.csv, 08:30 New York",
+        "NFP": "news/nfp_dates.csv, 08:30 New York",
+        "mesures": "annonce dans l'heure précédant la session / dans la session / dans les 24 h suivantes",
+        "historique": "fichiers depuis 2012 : compléter 2005-2011 à l'étape 3 (archives BLS, calendrier historique de la Fed) ; si incomplet → STOP (pas de variable d'époque)"
+      },
+      "disponibilite_par_serie": {
+        "VIXCLS": {"decalage": "2 jours ouvrés", "raison": "clôture CBOE à 16:15 New York, mais mise en ligne FRED parfois le lendemain (ALFRED 2012) : référence = date FRED + 1 jour de marge", "mesures": "rang 252 j, variation 5 j"},
+        "DGS10": {"decalage": "3 jours ouvrés", "raison": "H.15 publié le lendemain vers 16:15 New York, mise en ligne FRED parfois à t+2 (ALFRED 2010) : + 1 jour de marge", "mesures": "variation 5 j et 20 j en écarts-types passés"},
+        "T10Y2Y": {"decalage": "3 jours ouvrés", "raison": "dérivé du H.15", "mesures": "signe et variation 20 j"},
+        "T10YIE": {"decalage": "3 jours ouvrés", "raison": "dérivé du H.15", "mesures": "variation 20 j"},
+        "BAA10Y": {"decalage": "3 jours ouvrés", "raison": "dérivé du H.15", "mesures": "rang 252 j"},
+        "DFF": {"decalage": "3 jours ouvrés", "raison": "publié le lendemain matin", "mesures": "niveau et sens du dernier changement"},
+        "ECBDFR": {"decalage": "2 jours ouvrés après la date FRED", "raison": "date FRED = date d'effet, postérieure à l'annonce (prudent)", "mesures": "différentiel DFF - ECBDFR (pour EURUSD) et sens du dernier changement"},
+        "DCOILWTICO": {"decalage": "8 jours ouvrés", "raison": "publication EIA hebdomadaire", "mesures": "rendement 20 j"},
+        "CPIAUCNS": {"decalage": "valeur utilisable à partir de la 1re session qui commence au moins 1 h après la publication (cpi_dates.csv)", "mesures": "inflation sur 1 an et variation sur 3 mois"}
+      },
+      "test_independant": "les décalages ci-dessus sont vérifiés à l'étape 3 contre les dates realtime_start ALFRED sur un échantillon de 50 dates par série ; si une valeur était disponible PLUS TARD que supposé, le décalage est allongé avant la zone A",
+      "exclus": ["UNRATE (révisé, pas de vintages)", "IRLTLT01* et IRSTCI01* mensuels OCDE (date ≠ publication)", "DTWEXBGS (hebdomadaire, commence en 2006, redondant avec le dollar en temps réel)"]
+    },
+    "dollar_temps_reel": {
+      "source_preferee": "indice DOLLAR.IDX/USD Dukascopy en 1 h, s'il couvre 2005-2026 (vérifié à l'étape 3)",
+      "repli": "indice reconstruit : log(dollar) = -0.576/0.712 * log(EURUSD) + 0.136/0.712 * log(USDJPY)",
+      "sans_la_paire_tradee": "pour EURUSD et USDJPY, l'indice est recalculé sans la paire tradée ; pour l'indice Dukascopy, la contribution de la paire tradée est retirée avec les pondérations DXY",
+      "mesures": "rendement 1 h, 4 h, session précédente, 1 j, 5 j en sigma ; position dans la fourchette 20 j ; écart à la moyenne 60 j en écarts-types ; rang 252 j",
+      "jamais_le_niveau_brut": true
+    },
+    "valeurs_manquantes": "MÊME politique pour les 4 modèles : remplacement par la médiane de la fenêtre d'entraînement + une colonne indicatrice « manquant » par variable concernée"
+  },
+
+  "modeles": {
+    "role_logistique": "la logistique est à la fois un des 4 candidats ET le témoin de sous-apprentissage (les forêts doivent la battre pour justifier leur complexité)",
+    "logistique": {"penalite": "l2", "C": 0.1, "normalisation": "moyenne/écart-type de la fenêtre d'entraînement"},
+    "foret": {"construction": "500 DecisionTreeClassifier codés à la main sur tirages par blocs date-session (voir tirage)", "max_features": "sqrt", "min_samples_leaf_fraction": 0.01, "criterion": "gini"},
+    "extra_trees": {"construction": "500 ExtraTreeClassifier sur les mêmes tirages par blocs", "max_features": "sqrt", "min_samples_leaf_fraction": 0.01},
+    "lightgbm": {"num_leaves": 7, "learning_rate": 0.05, "n_estimators": 300, "min_data_in_leaf_fraction": 0.01, "feature_fraction": 0.7, "bagging_fraction": 0.7, "lambda_l2": 1.0, "note": "nombre d'arbres FIXE, pas d'arrêt anticipé"},
+    "vote_souple": "moyenne des probabilités calibrées de foret, extra_trees, lightgbm",
+    "graine": 20261125,
+    "poids": "poids = (1 / nombre de trades de la même date-session, tous marchés) x (poids d'équilibrage des classes calculé sur la fenêtre d'entraînement) ; identiques pour les 4 modèles",
+    "tirage": "chaque arbre tire avec remise des BLOCS date-session (date calendaire x type de session) jusqu'à atteindre le nombre de blocs de l'entraînement",
+    "calibration": "régression isotone ; probabilités ensuite bornées à [0,01 ; 0,99]",
+    "pas_d_empilement": true,
+    "un_modele_pour_tous_les_marches": true,
+    "versions": {"scikit-learn": "1.9.1", "lightgbm": "4.7.0", "numpy": "2.5.4", "pandas": "3.1.1", "scipy": "1.18.1"}
+  },
+
+  "decision_et_taille": {
+    "seuils": [0.50, 0.55, 0.60],
+    "desaccord": "max - min des 3 probabilités calibrées des membres ; s'applique au vote souple seulement ; trade sauté si > 0,15",
+    "taille": "m = 2*Phi(z) - 1 avec z = (p - 0.5) / sqrt(p (1 - p)), p borné à [0,01 ; 0,99] ; m <= 0 → pas de trade ; risque au stop = 0,25 % du capital x m",
+    "capital": 100000,
+    "levier_brut_max": 5.0,
+    "plafond": "appliqué À L'ENTRÉE seulement : si un nouveau trade ferait dépasser 5x, seule sa taille est réduite ; jamais de réduction en cours de trade",
+    "unites_publiees": "deux livres : (1) plafonné, en fraction du capital = verdict ; (2) non plafonné, en R (multiples du risque) = information",
+    "pnl": "agrégé par jour UTC ; Sharpe annualisé racine(252)"
+  },
+
+  "essais": {
+    "nouveaux": 12,
+    "detail": "4 modèles (logistique, forêt, Extra Trees, vote souple) x 3 seuils",
+    "anterieurs": 32,
+    "anterieurs_detail": "25 or intraday + 7 ML journalier",
+    "N_pour_deflated_sharpe": 44,
+    "version_sans_contexte_economique": "affichée en dev pour information, interdite pour choisir",
+    "retouche": "toute retouche après la porte 0 = nouvel essai, inscrit au registre resultats/registre.csv"
+  },
+
+  "decoupage": {
+    "zone_A_dev": {
+      "periode": ["2006-01-02", "2016-12-31"],
+      "marche_en_avant": "pour chaque année de validation Y de 2009 à 2016 : entraînement de 2006 à Y-2 inclus, calibration sur Y-1, validation sur Y ; purge : sessions du dernier jour avant chaque coupure retirées",
+      "cpcv": {
+        "blocs": 6, "blocs_test": 2, "combinaisons": 15, "chemins": 5,
+        "purge_jours": 1,
+        "embargo_jours_ouvres": 30,
+        "calibration": "dans chaque combinaison : UN bloc contigu = les 20 % les plus récents (chronologiquement) des sessions d'entraînement, mis de côté pour la calibration ; les sessions d'entraînement situées dans les 30 jours ouvrés avant ce bloc sont retirées (un seul embargo) ; les purges et embargos autour des blocs de test s'appliquent aussi"
+      },
+      "choix": "le couple (modèle, seuil) avec la meilleure MÉDIANE de Sharpe des 5 chemins CPCV, à condition que son Sharpe en marche en avant 2009-2016 soit > celui de la règle seule",
+      "rapport_indices": "le choix est publié avec et sans les indices (absents des blocs CPCV 1-3 et de l'entraînement avant 2015-2017)"
+    },
+    "zone_B_confirmation": {"periode": ["2017-01-01", "2021-12-31"], "methode": "marche en avant identique (entraînement jusqu'à Y-2, calibration Y-1), réglages gelés", "passages": 1},
+    "zone_C_test": {"periode": ["2022-01-01", "2026-04-30"], "methode": "marche en avant identique", "passages": 1, "condition": "zone B passée"},
+    "zone_D_examen": {
+      "marches_scelles": "pour chaque année Y de 2013 à 2026 : le modèle de la marche en avant de l'année Y (entraîné sur les 10 marchés jusqu'à Y-2, calibré sur Y-1) est appliqué aux 7 marchés scellés en année Y — jamais de modèle qui a vu l'année Y",
+      "demo": "3 mois en démo MT5, modèle entraîné jusqu'à 2026-04",
+      "passages": 1,
+      "condition": "zone C passée ET validation écrite"
+    }
+  },
+
+  "porte_0": {
+    "quand": "avant tout code ML, sur la zone A seulement",
+    "mesures": "règle primaire seule : P&L moyen par trade net de spread ET commission (bps), taux de réussite, Sharpe, nombre de trades",
+    "sous_ensembles_declares": [
+      "par session (3)", "par classe d'actifs (4)", "jour d'annonce FOMC/CPI/NFP vs autre (2)",
+      "VIX dans le tiers haut vs reste (2)", "dollar 5 j en hausse vs baisse (2)", "sens achat vs vente (2)"
+    ],
+    "nombre_sous_ensembles": 15,
+    "statistique": "t de Student avec erreurs regroupées PAR DATE (les trades d'un même jour ne sont pas indépendants)",
+    "continuer_si": "au moins un sous-ensemble a un P&L moyen NET > 0 avec p regroupé < 0,05 / 15 (Bonferroni), OU la règle entière a un P&L moyen BRUT supérieur au coût aller-retour moyen avec t regroupé ≥ 2",
+    "si_continue": "l'univers du ML reste TOUJOURS les 10 marchés x 3 sessions (le sous-ensemble ne sert qu'à décider de continuer)",
+    "sinon": "STOP avant le ML ; rapport ; changer de règle primaire = nouvelle roadmap",
+    "compte_comme_essai": false
+  },
+
+  "temoins": {
+    "regle_seule": "toutes les cassures, m = 1, mêmes coûts et même plafond",
+    "filtre_au_hasard": "1000 tirages stratifiés par marché x session x année : dans chaque case, autant de trades que le modèle en prend, tirés au hasard parmi les cassures de la case, avec les tailles du modèle mélangées dans la case ; graine 20261125",
+    "achat_conservation": "panier des marchés disponibles, risque égal (volatilité 60 j passée), clôture journalière milieu, sans frais ni financement (ce qui l'avantage) ; comparaison sur le Sharpe",
+    "toujours_acheteur_sessions": "achat à chaque session valide, sortie fin de session, mêmes coûts",
+    "probabilite_constante": "modèle qui prédit toujours le taux de réussite de l'année de calibration Y-1 (témoin de sous-apprentissage, en perte logarithmique)"
+  },
+
+  "sur_et_sous_apprentissage": {
+    "principe": "ces diagnostics sont calculés en zone A et peuvent ARRÊTER le projet, mais ne servent JAMAIS à régler le modèle",
+    "sous_apprentissage": {
+      "critere": "le modèle choisi a une perte logarithmique de validation (moyenne 2009-2016) inférieure à celle du modèle à probabilité constante ; sinon STOP (rien appris)",
+      "foret_vs_logistique": "publié : si les forêts ne battent pas la logistique, leur complexité n'apporte rien",
+      "courbe_d_apprentissage": "AUC de validation 2016 avec 2, 4, 6, 8 ans d'entraînement : information seulement"
+    },
+    "sur_apprentissage": {
+      "ecart_entrainement_validation": "modèle CHOISI seulement : AUC d'une validation croisée interne purgée (5 plis par blocs de mois, purge 1 jour, embargo 30 jours ouvrés) dans la fenêtre d'entraînement, moins AUC de validation de l'année Y ; moyenne 2009-2016 ; STOP si > 0,10",
+      "pbo": "probabilité de sur-apprentissage du backtest (CSCV, Bailey et al.) sur les 12 essais en dev, 16 sous-blocs : INFORMATION SEULEMENT (les 12 essais partagent le même signal, la PBO tend vers 0,5 même si l'avantage est réel)",
+      "probabilite_de_perte_cscv": "l'« essai choisi » est le couple (modèle, seuil) retenu en zone A selon la règle de choix, FIXE pour toutes les combinaisons (pas le meilleur de chaque combinaison) ; part des combinaisons CSCV où son Sharpe hors échantillon est < 0 ; STOP si > 0,20",
+      "dispersion_cpcv": "écart entre le meilleur et le pire des 5 chemins publié ; STOP si le pire chemin du modèle choisi a un Sharpe < 0"
+    }
+  },
+
+  "criteres": {
+    "porte_dev": "le choix de la zone A doit battre la règle seule d'au moins 0,1 de Sharpe (médiane CPCV) ET passer les diagnostics de sur/sous-apprentissage ; sinon STOP avant la zone B",
+    "zone_B": {
+      "t_stat_min": 2.0,
+      "note_t": "sur 5 ans, t ≥ 2 exige un Sharpe d'environ 0,9 : c'est la vraie barre (l'ancien critère Sharpe ≥ 0,5 était redondant et a été retiré)",
+      "gain_sur_regle_seule_min": 0.2,
+      "filtre_au_hasard_battu_pct_min": 95,
+      "bat_achat_conservation_sharpe": true,
+      "annees_positives_min": "4 sur 5",
+      "sharpe_couts_x2_min_strict": 0.0,
+      "indices_sharpe_min": 0.0,
+      "deflated_sharpe": {
+        "seuil": 0.95,
+        "N": 44,
+        "V": "max(variance des Sharpe annualisés NETS des 12 essais en marche en avant dev ; plancher 0,25) — plancher déclaré d'avance (écart-type ≥ 0,5) car les 12 essais partagent le même signal et sous-estimeraient V",
+        "T": "nombre de jours UTC de la zone B",
+        "asymetrie_aplatissement": "des P&L journaliers de la zone B",
+        "barre_publiee": "SR0 et le Sharpe minimal exigé sont calculés et écrits dans resultats/ml_intraday/barre_zone_B.json APRÈS la zone A et AVANT la zone B"
+      },
+      "tous_obligatoires": true
+    },
+    "zone_C": {"sharpe_net_min_strict": 0.0, "ratio_min_vs_zone_B": 0.5},
+    "zone_D": {"marches_scelles_sharpe_net_min_strict": 0.0, "demo_3_mois": "coût réel par trade ≤ coût du modèle ; P&L publié sans critère (trop court)"},
+    "regles_d_arret": "un critère raté = stop ; on ne regarde pas la zone suivante ; on ne retouche rien en regardant B ou C ; une retouche = nouvel essai et on rejoue B (jamais C)"
+  },
+
+  "tests_anti_fuite": [
+    "décaler les bougies futures (après l'heure d'entrée) ne change aucune variable",
+    "pour chaque trade et chaque variable économique : date de disponibilité (décalages ci-dessus) < heure d'entrée",
+    "entraînement sur cibles mélangées : Sharpe de validation dans ±2 écarts-types de 0 sur 20 mélanges",
+    "canari : la cible injectée comme variable doit donner une validation quasi parfaite (le test prouve que le pipeline sait détecter une fuite) puis être retirée",
+    "aucune date-session à la fois dans l'entraînement (ou la calibration) et dans la validation",
+    "marche en avant seulement : aucune statistique (normalisation, médiane, rang, calibration) calculée sur une date ≥ début de la validation",
+    "CPCV : purge de 1 jour et embargo de 30 jours ouvrés vérifiés par assertion sur chaque combinaison",
+    "contrôle anti-triche du moteur bt/ (s'il s'applique)"
+  ],
+
+  "rapports": {
+    "dossier": "resultats/ml_intraday/",
+    "affichage_obligatoire": "Sharpe net, t regroupé par date, P&L moyen par trade (bps), nombre de trades et rotation, pire perte, durée de perte, par année, par classe d'actifs, par session, par saison (heure d'été), par régime (VIX haut/bas, taux en hausse/baisse), Or à part depuis 2019-06, corrélation entre membres, part des trades ambigus, importance par permutation, livres plafonné et en R"
+  },
+
+  "journal_des_versions": {
+    "1.0": "première version (25/11/2026)",
+    "1.5": "26/11/2026 : coûts figés (couts.figes = true) ; spread du verdict = Dukascopy x multiplicateur_spread (DAX 1,094, Nikkei 2,453, autres 1) ; relevé broker de 22 h, 75e centile au lieu de la médiane",
+    "1.4": "26/11/2026, validé : tous les décalages macro FRED allongés d'1 jour ouvré (VIX 2, H.15 et DFF 3, ECBDFR 2, WTI 8) après la vérification ALFRED partielle (16 points : 2 mises en ligne FRED plus tardives que le décalage v1.3, VIX 2012 et DGS10 2010) ; référence de disponibilité = date de mise en ligne FRED, pas la source primaire ; CPI inchangé",
+    "1.3": "3e révision : calibration CPCV en un bloc contigu (20 % les plus récents, un seul embargo de 30 j) ; sortie de secours au plus tard 15:00 New York (2 h avant le rollover de 17:00 New York, été comme hiver) ; « essai choisi » = couple retenu en zone A, fixe pour toutes les combinaisons",
+    "1.2": "2e révision : arrêt PBO remplacé par probabilité de perte CSCV > 0,20 (PBO en information) ; plancher V = 0,25 pour le Deflated Sharpe ; commission or 0,03 $/oz/côté confirmée par la mesure ; spread broker mesuré par marché via le pont démo et coût = max(Dukascopy, broker), figé avant la porte 0 ; embargo 30 j autour des mois de calibration CPCV ; écart AUC défini par validation croisée interne purgée sur le modèle choisi ; probabilité constante = taux de l'année Y-1 ; conversion de taille au prix d'entrée ; sortie de secours jamais après 22:00 UTC",
+    "1.1": "révision quant : examen D sans fuite temporelle + classe d'actifs au lieu de l'identifiant marché ; porte 0 précisée (univers inchangé, t regroupé par date, clause brute vs coût) ; exposition passée des données déclarée ; barre du Deflated Sharpe définie, critère Sharpe ≥ 0,5 retiré ; sessions à l'heure locale ; décalages macro par série + vérification ALFRED ; commissions ajoutées ; indices publiés à part et Sharpe indices ≥ 0 ; ambiguïtés d'étiquetage levées ; poids et tirages définis ; une politique de valeurs manquantes ; embargo CPCV 30 j ; désaccord, bornes de p, plafond à l'entrée, conversion de devise ; témoins précisés ; entraînement jusqu'à Y-2 + calibration Y-1 ; S&P/Brent/DTWEXBGS retirés des variables ; FOMC d'urgence exclus ; diagnostics de sur/sous-apprentissage (PBO, écart, probabilité constante, canari)"
+  }
+}

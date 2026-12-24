@@ -1,0 +1,9 @@
+# Hôte VPS (~/algo-demo/.venv, Python 3.14) — versions ÉPINGLÉES.
+# rpyc + plumbum : déjà installés (étape 1). holidays : MÊME version que le venv du backtest (liste des fériés
+# identique à gold/base.jours_feries) ; python-dateutil et six = ses dépendances, aux mêmes versions.
+# Bibliothèque standard pour le reste (zoneinfo, csv, json, statistics) : ni pandas ni numpy.
+rpyc==6.0.2
+plumbum==2.0.2
+holidays==0.108
+python-dateutil==2.9.0.post0
+six==1.17.0

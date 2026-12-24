@@ -1,0 +1,251 @@
+{
+  "_lisez_moi": "Protocole FIGÉ avant le premier backtest. Toute modification après un premier run = nouvel essai, compté dans n_essais, et doit être validée. L'empreinte sha256 de ce fichier est écrite dans resultats/registre.csv avant chaque run.",
+  "version": "or-intraday-1.1",
+  "date_gel": "2026-11-18",
+  "marche": "Or",
+  "unite": "5m",
+  "periodes": {
+    "chauffe_debut": "2018-05-01",
+    "dev": {
+      "debut": "2019-06-01",
+      "fin": "2025-01-01"
+    },
+    "hors_echantillon": {
+      "debut": "2025-01-01",
+      "fin": "2026-05-01"
+    },
+    "examen_final": {
+      "debut": "2026-05-01",
+      "fin": "2026-11-01",
+      "regle": "UN SEUL passage, maximum 2 stratégies, uniquement après validation écrite. Données dans donnees_mai-oct2026_PERIODE_TEST_LLM/, à ne JAMAIS charger avant."
+    }
+  },
+  "horaires": {
+    "_note": "Heures LOCALES, converties avec zoneinfo (heure d'été gérée). 'HH:MM' = l'ordre s'exécute à l'ouverture de la bougie qui commence à HH:MM, donc la décision est prise sur la bougie qui CLÔTURE à HH:MM.",
+    "rollover": {
+      "tz": "America/New_York",
+      "heure": "17:00"
+    },
+    "ouverture_londres": {
+      "tz": "Europe/London",
+      "heure": "08:00"
+    },
+    "settlement_comex_or": {
+      "tz": "America/New_York",
+      "heure": "13:30",
+      "_a_verifier": "Vérifier sur cmegroup.com (Gold futures, daily settlement) AVANT le premier run. Si différent, corriger ici puis seulement lancer."
+    },
+    "news_cpi_nfp": {
+      "tz": "America/New_York",
+      "heure": "08:30"
+    },
+    "news_fomc": {
+      "tz": "America/New_York",
+      "heure": "14:00"
+    },
+    "aucune_position_a_travers_le_rollover": true
+  },
+  "couts": {
+    "_note": "verdict SANS frais (spread, glissement, commission = 0). Pour information seulement, le rapport montre aussi le résultat avec le modèle de coûts broker de la v3 (demi-spread x 0,556, glissement 0,2 $ / 1,0 $ si ATR relatif > 1,8, commission 0,035 $/once/côté).",
+    "verdict": "sans_frais",
+    "info_couts_broker": {
+      "facteur_spread_broker": 0.556,
+      "glissement_usd_normal": 0.2,
+      "glissement_usd_choc": 1.0,
+      "seuil_choc_atr_relatif": 1.8,
+      "commission_usd_par_once_par_cote": 0.035
+    },
+    "swap": "Non modélisé car aucune position ne traverse le rollover (test automatique)."
+  },
+  "taille": {
+    "_note": "Remplacé par le cadre de compte simulé (section compte) pour toutes les stratégies.",
+    "risque": 0.02,
+    "levier_max": 500
+  },
+  "tendance_D1": {
+    "formule": "signe( signe(r21) + signe(r63) + signe(r252) ), r_n = rendement sur n jours de trading, clôtures jusqu'à la veille",
+    "usage": "filtre seulement : une variante '-T' ne prend que les trades dans le sens de la tendance (tendance = 0 -> pas de trade)"
+  },
+  "strategies": {
+    "NA": {
+      "nom_complet": "Noise Area — momentum intraday (Zarattini, Aziz & Barbon 2024), adapté à l'or",
+      "reference_ouverture": "ouverture_londres",
+      "lookback_jours": 14,
+      "V": 1.0,
+      "verifications_signal": "toutes les 30 min à partir de ouverture+30 min : décisions uniquement sur les bougies qui clôturent à :00 et :30 heure de Londres",
+      "entree": "clôture > haut -> achat ; clôture < bas -> vente ; sinon rien",
+      "stop_suiveur": "long : sortie si clôture < max(haut, prix_moyen_session) ; short : sortie si clôture > min(bas, prix_moyen_session) ; vérifié aux mêmes instants que le signal",
+      "retournement": "autorisé : si en long et clôture < bas, on ferme et on vend (deux ordres sur deux bougies successives si le moteur n'accepte qu'un ordre par bougie)",
+      "derniere_entree": {
+        "tz": "America/New_York",
+        "heure": "15:30"
+      },
+      "sortie_forcee": {
+        "tz": "America/New_York",
+        "heure": "16:45"
+      },
+      "stop_catastrophe_atr_m15": 4.0,
+      "taille": "risque 2 % du capital au stop catastrophe"
+    },
+    "SE_A": {
+      "nom_complet": "Effet de session, jambe Asie (long)",
+      "entree": {
+        "sens": "achat",
+        "tz": "America/New_York",
+        "heure": "19:00"
+      },
+      "sortie": {
+        "tz": "Europe/London",
+        "heure": "07:30"
+      },
+      "stop_catastrophe_atr_h1": 3.0,
+      "taille": "risque 2 % du capital au stop catastrophe"
+    },
+    "SE_B": {
+      "nom_complet": "Effet de session, jambe US (short)",
+      "entree": {
+        "sens": "vente",
+        "tz": "America/New_York",
+        "heure": "08:00"
+      },
+      "sortie": {
+        "tz": "America/New_York",
+        "heure": "16:45"
+      },
+      "stop_catastrophe_atr_h1": 3.0,
+      "taille": "risque 2 % du capital au stop catastrophe"
+    },
+    "EOD": {
+      "nom_complet": "Momentum de fin de séance COMEX (Baltussen, Da, Lammers & Martens, JFE 2021)",
+      "signal": "r_ROD = prix(settlement - 30 min, aujourd'hui) / prix(settlement, jour de trading précédent) - 1",
+      "entree": "à settlement - 30 min : achat si r_ROD > 0, vente si r_ROD < 0",
+      "sortie": "à settlement",
+      "stop_catastrophe_atr_m15": 3.0,
+      "taille": "risque 2 % du capital au stop catastrophe"
+    }
+  },
+  "variantes_testees": [
+    "NA",
+    "NA-T",
+    "SE_A",
+    "SE_B",
+    "SE_AB",
+    "SE_AB-T",
+    "EOD",
+    "EOD-T"
+  ],
+  "n_essais_anterieurs_or_intraday": 17,
+  "_n_essais_note": "17 = registre existant (v1/v2/v3 + versions broker + test inverse), choix conservateur. n_essais total = 17 + 8 = 25.",
+  "temoin_aleatoire": {
+    "principe": "mêmes instants d'entrée et de sortie, même taille, même stop ; seul le SENS est tiré au hasard (+1/-1, probabilité 1/2), graine fixe",
+    "n_tirages": 500,
+    "graine_de_base": 20261118,
+    "p_valeur": "(1 + nb de tirages avec Sharpe >= Sharpe de la stratégie) / (n_tirages + 1)"
+  },
+  "metriques": {
+    "pnl": "P&L journalier en fraction du capital, jours sans trade inclus (0)",
+    "sharpe": "moyenne / écart-type du P&L journalier x sqrt(252)",
+    "t_stat": "moyenne / (écart-type / sqrt(n_jours))",
+    "a_reporter": [
+      "n_trades",
+      "trades_par_mois",
+      "esperance_par_trade_en_bps_du_notionnel",
+      "taux_gagnants",
+      "profit_factor",
+      "rendement_annuel",
+      "volatilite_annuelle",
+      "sharpe",
+      "t_stat",
+      "max_drawdown",
+      "duree_max_drawdown_jours",
+      "pire_mois",
+      "skewness_journaliere",
+      "sharpe_brut_sans_couts",
+      "p_aleatoire",
+      "sharpe_par_annee",
+      "deflated_sharpe",
+      "sharpe_avec_couts_broker_info",
+      "capital_final_reinvesti"
+    ]
+  },
+  "criteres": {
+    "passage_dev_vers_hors_echantillon": {
+      "sharpe_net_min": 0.4,
+      "t_stat_min": 2.0,
+      "p_aleatoire_max": 0.05,
+      "n_trades_min": 200,
+      "sensibilite": "toutes les combinaisons de la grille de sensibilité ont un Sharpe net > 0 sur dev",
+      "_note": "sharpe_couts_x2_min supprimé : verdict sans frais (choix fixé à l'avance)."
+    },
+    "validation_hors_echantillon": {
+      "sharpe_net_min": 0.4,
+      "meme_signe_que_dev": true,
+      "p_aleatoire_max": 0.1,
+      "pnl_2025_positif": true,
+      "pnl_2026_jan_avr_positif": true,
+      "deflated_sharpe_min_sur_dev_plus_hors_ech": 0.95
+    },
+    "examen_final": {
+      "sharpe_net_min": 0.0,
+      "p_aleatoire_max": 0.2
+    }
+  },
+  "grille_sensibilite_dev_uniquement": {
+    "NA": {
+      "V": [
+        0.8,
+        1.0,
+        1.2
+      ],
+      "lookback_jours": [
+        10,
+        14,
+        20
+      ]
+    },
+    "SE_A": {
+      "decalage_minutes_entree_et_sortie": [
+        -30,
+        0,
+        30
+      ]
+    },
+    "SE_B": {
+      "entree_ny": [
+        "07:00",
+        "08:00",
+        "09:00"
+      ],
+      "sortie_ny": [
+        "15:45",
+        "16:45"
+      ],
+      "_note": "6 combinaisons"
+    },
+    "EOD": {
+      "fenetre_minutes": [
+        30,
+        60
+      ],
+      "_note": "fenetre 60 = signal r_ROD mesuré jusqu'à settlement-60 min, entrée à settlement-60 min, sortie au settlement."
+    },
+    "_regle": "La grille sert à vérifier la STABILITÉ, pas à choisir le meilleur réglage. Les paramètres de référence restent ceux ci-dessus quoi qu'il arrive. Critère : toutes les combinaisons ont un Sharpe net > 0 sur dev.",
+    "_variantes_derivees": "NA-T, EOD-T, SE_AB-T utilisent la grille de leur stratégie de base. SE_AB et SE_AB-T : grille SE_A (SE_B au réglage de référence) puis grille SE_B (SE_A au réglage de référence), soit 3 + 6 - 1 = 8 combinaisons."
+  },
+  "_amendements_1_1": "Décidés le 18/11/2026, AVANT tout run : (1) cadre de compte simulé : capital 100 000, risque 2 % du capital au stop pour chaque trade, levier max 1:500, sans frais ; (2) aucune entrée les jours fériés US à clôture anticipée ; (3) grille SE refaite (pause 17-18 h NY) ; (4) PNR retiré ; (5) n_essais antérieurs = 17 ; (6) chauffe avancée au 2018-05-01 pour r252.",
+  "compte": {
+    "capital": 100000,
+    "devise": "USD (l'or est coté en dollars ; le change EUR/USD est ignoré)",
+    "risque_par_trade": 0.02,
+    "levier_max": 500,
+    "taille": "taille = risque / distance du stop (en fraction du prix), via risque= du moteur ; stop = stop catastrophe de la stratégie",
+    "capitalisation": "P&L en fraction du capital de départ (moteur) ; capital final réinvesti calculé en composant le P&L journalier, pour information"
+  },
+  "strategies_retirees": {
+    "PNR": "Retiré le 18/11/2026 avant tout run : l'hypothèse vient de l'étude d'événements du 12/11 qui couvre dev et hors échantillon (test circulaire), et 178 news en dev < 200 trades minimum. Hypothèse ouverte, testable seulement en forward."
+  },
+  "jours_feries_us": {
+    "regle": "Aucune nouvelle entrée les jours de trading à clôture anticipée : fériés fédéraux US (holidays.US), lendemain de Thanksgiving, 24 décembre. Calendrier connu d'avance.",
+    "garde": "en plus de la bougie de 17:00 ET, le code vérifie que l'entrée et la sortie de chaque trade sont dans le même jour de trading, sinon erreur."
+  }
+}

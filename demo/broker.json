@@ -1,0 +1,59 @@
+{
+ "_lisez_moi": "Découverte du broker pour la démo SE_A (lecture seule du pont MT5, compte DÉMO). Relevé le 2026-11-20/23 ; revérifié le 2026-11-23 08:15 UTC.",
+ "date_releve": "2026-11-23",
+ "broker": "broker",
+ "serveur": "Broker-Demo",
+ "type_compte": "DEMO (account_info.trade_mode = 0 = ACCOUNT_TRADE_MODE_DEMO)",
+ "devise_compte": "USD",
+ "levier": 500,
+ "mode_marge": "2 = ACCOUNT_MARGIN_MODE_RETAIL_HEDGING",
+ "terminal": "MetaTrader 5 build 6327 sous wine-staging 11.10 (conteneur Docker algo-demo/mt5:2)",
+ "symbole": {
+  "tradable": "XAUUSD+",
+  "affichage_seulement": "XAUUSD.crp",
+  "taille_contrat_onces": 100,
+  "lot_min": 0.01,
+  "pas_lot": 0.01,
+  "point": 0.01,
+  "pas_prix": 0.01,
+  "digits": 2,
+  "valeur_tick_usd": 1.0,
+  "trade_stops_level_points": 20,
+  "trade_freeze_level_points": 0,
+  "trade_mode": "4 = SYMBOL_TRADE_MODE_FULL",
+  "trade_exemode": "2 = exécution au marché",
+  "filling_mode": "2 = IOC -> type_filling ORDER_FILLING_IOC (constante = 1)",
+  "devise_profit": "USD"
+ },
+ "swap": {
+  "swap_mode": "1 = en points",
+  "swap_long_points": -69.21,
+  "swap_short_points": 30.92,
+  "triple_swap": "mercredi (swap_rollover3days = 3)"
+ },
+ "commission_affichee": "inconnue dans les spécifications : lue dans les deals (champs commission et fee) à chaque trade",
+ "heure_serveur": {
+  "decalage_utc": "UTC+2 en hiver US, UTC+3 en été US = décalage de New York + 7 h",
+  "mesure_2026_11_23": "tick.time − horloge NTP du VPS = +7199 s (UTC+2, New York en heure d'hiver)",
+  "pause_quotidienne_sans_bougie": "00:00-00:55 heure serveur = 17:00-17:55 heure de New York",
+  "rollover_swap": "00:00 heure serveur = 17:00 heure de New York -> conforme au protocole (17:00 NY)",
+  "verification_automatique": "à chaque tick vivant, se_a.py vérifie écart serveur − UTC = décalage NY + 7 h ; sinon incident 'ecart_serveur' et aucune entrée"
+ },
+ "spread": {
+  "median_m5_points": 10,
+  "median_m5_usd": 0.10,
+  "releve": "médiane du champ spread des bougies M5 des 20 derniers jours = 10 points (3864 bougies, 23/11/2026)"
+ },
+ "ordres_se_a": {
+  "action": "TRADE_ACTION_DEAL (1)",
+  "type_entree": "ORDER_TYPE_BUY (0)",
+  "type_sortie": "ORDER_TYPE_SELL (1) avec position = ticket",
+  "volume": 0.01,
+  "deviation_points": 20,
+  "magic": 20261120,
+  "comment": "SE_A demo",
+  "type_time": "ORDER_TIME_GTC (0)",
+  "type_filling": "ORDER_FILLING_IOC (1)"
+ },
+ "horloge_vps": "NTP actif et synchronisé (timedatectl, 23/11/2026), fuseau du VPS Europe/Paris (sans effet : tout est calculé en UTC)"
+}

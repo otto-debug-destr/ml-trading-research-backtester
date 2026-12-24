@@ -1,0 +1,12 @@
+"""v2 avec les spreads du broker utilisé : spread Dukascopy x 0,556 (≈ 0,35 $ en 2025-26 au lieu de 0,63 $)."""
+import importlib.util
+from pathlib import Path
+
+_s = importlib.util.spec_from_file_location("_base_v2", Path(__file__).with_name("xau_intraday_v2.py"))
+_m = importlib.util.module_from_spec(_s)
+_s.loader.exec_module(_m)
+
+
+class XauIntradayV2Broker(_m.XauIntradayV2):
+    __doc__ = _m.XauIntradayV2.__doc__ + " Spreads du broker (x 0,556)."
+    facteur_spread = 0.35 / 0.63
